@@ -1,0 +1,9 @@
+.DS_Store
+.env
+.env.*
+/bin/
+/api
+*.test
+*.out
+# Load test reports are written here on each run; keep only the committed example.
+reports/loadtest-*.md

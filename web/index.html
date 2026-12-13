@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trip Matching Console</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f24; --muted: #5d6673; --line: #dfe3e8;
+  --accent: #2563eb; --accent-text: #ffffff; --soft: #eef2f7;
+  --ok: #15803d; --ok-bg: #dcfce7; --warn: #b45309; --warn-bg: #fef3c7; --bad: #b91c1c; --bad-bg: #fee2e2;
+  --exact: #15803d; --overlap: #2563eb; --convergence: #7c3aed;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111418; --panel: #1a1e24; --text: #e6e9ed; --muted: #9aa4b1; --line: #2c323b;
+    --accent: #4f8cff; --accent-text: #0b0d10; --soft: #222831;
+    --ok: #4ade80; --ok-bg: #14301f; --warn: #fbbf24; --warn-bg: #3a2c0f; --bad: #f87171; --bad-bg: #3a1717;
+    --exact: #4ade80; --overlap: #60a5fa; --convergence: #a78bfa;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between;
+  padding: 14px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 17px; margin: 0; }
+.stats { display: flex; gap: 18px; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
+.stats b { color: var(--text); font-variant-numeric: tabular-nums; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); margin-right: 6px; }
+.dot.up { background: var(--ok); } .dot.down { background: var(--bad); }
+nav { display: flex; gap: 4px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--line); overflow-x: auto; }
+nav button { border: 0; background: none; color: var(--muted); padding: 11px 14px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+nav button.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+main { max-width: 1080px; margin: 0 auto; padding: 20px 16px 40px; }
+section.tab { display: none; } section.tab.active { display: block; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+.card h2 { font-size: 15px; margin: 0 0 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+input, select, textarea { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; min-width: 0; }
+input:disabled { opacity: .45; }
+textarea { width: 100%; min-height: 54px; }
+button.btn { font: inherit; border: 1px solid var(--line); background: var(--soft); color: var(--text); border-radius: 6px; padding: 7px 13px; cursor: pointer; }
+button.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+button.btn.danger { color: var(--bad); }
+button.btn:disabled { opacity: .5; cursor: default; }
+button.link { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; font: inherit; }
+.muted { color: var(--muted); } .small { font-size: 12px; }
+.msg { padding: 9px 12px; border-radius: 6px; margin-top: 12px; display: none; }
+.msg.show { display: block; } .msg.ok { background: var(--ok-bg); color: var(--ok); } .msg.bad { background: var(--bad-bg); color: var(--bad); }
+.summary { display: flex; gap: 16px; flex-wrap: wrap; margin: 4px 0 12px; color: var(--muted); }
+.summary b { color: var(--text); }
+.result { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.result:first-child { border-top: 0; }
+.badge { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 2px 7px; border-radius: 99px; border: 1px solid currentColor; }
+.badge.exact { color: var(--exact); } .badge.overlap { color: var(--overlap); } .badge.convergence { color: var(--convergence); }
+.badge.published, .badge.accepted { color: var(--ok); } .badge.pending, .badge.draft { color: var(--warn); }
+.badge.cancelled, .badge.declined, .badge.withdrawn, .badge.completed { color: var(--muted); }
+.route { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
+.stop { padding: 3px 8px; border-radius: 6px; background: var(--soft); font-size: 13px; }
+.stop.hl { background: var(--accent); color: var(--accent-text); }
+.stop small { opacity: .75; margin-left: 4px; }
+.arrow { color: var(--muted); }
+.seats { font-size: 12px; color: var(--muted); }
+.bar { height: 6px; background: var(--soft); border-radius: 3px; overflow: hidden; width: 110px; margin-top: 4px; }
+.bar i { display: block; height: 100%; background: var(--accent); }
+.actions { display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; }
+td input, td select { width: 100%; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } .result { grid-template-columns: 1fr; } .actions { align-items: flex-start; flex-direction: row; } }
+.log { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; max-height: 260px; overflow: auto; }
+.log div { padding: 3px 0; border-bottom: 1px dashed var(--line); display: flex; gap: 10px; }
+.log .s2 { color: var(--ok); } .log .s4 { color: var(--warn); } .log .s5, .log .s0 { color: var(--bad); }
+pre { background: var(--soft); padding: 10px; border-radius: 6px; overflow: auto; font-size: 12px; max-height: 300px; }
+.empty { padding: 24px; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Trip Matching Console</h1>
+  <div class="stats">
+    <span><span id="health" class="dot"></span><span id="healthText">checking…</span></span>
+    <span>Open trips <b id="stOpen">–</b></span>
+    <span>Max trip ID <b id="stTrip">–</b></span>
+    <span>Stations <b id="stStations">–</b></span>
+    <span>Join requests <b id="stJR">–</b></span>
+    <button class="link" id="refreshStats">refresh</button>
+  </div>
+</header>
+<nav>
+  <button data-tab="search" class="active">Search</button>
+  <button data-tab="host">Host a trip</button>
+  <button data-tab="trip">Trip &amp; join</button>
+  <button data-tab="requests">Join requests</button>
+  <button data-tab="log">API log</button>
+</nav>
+
+<main>
+<!-- ================= SEARCH ================= -->
+<section class="tab active" id="tab-search">
+  <div class="card">
+    <h2>Find trips</h2>
+    <form id="searchForm" class="row">
+      <label>Origin <input id="sOrigin" list="placeList" placeholder="Delhi, station ID, or 1,2" size="20"></label>
+      <button type="button" class="btn" id="swap" title="Swap origin and destination">⇄</button>
+      <label>Destination <input id="sDest" list="placeList" placeholder="Mumbai" size="20"></label>
+      <label>Date <input id="sDate" type="date" required></label>
+      <label>Per page <select id="sLimit"><option>10</option><option selected>20</option><option>50</option><option>100</option></select></label>
+      <button class="btn primary">Search</button>
+    </form>
+    <p class="small muted" style="margin:10px 0 0">Give origin and destination, or just one. Names match every station in that city. Sample data tip: Delhi → Mumbai on 2026-12-20.</p>
+    <div id="searchMsg" class="msg"></div>
+  </div>
+  <div class="card" id="resultsCard" style="display:none">
+    <div class="summary" id="searchSummary"></div>
+    <div id="results"></div>
+    <div class="row" style="justify-content:space-between;margin-top:12px">
+      <button class="btn" id="prevPage">← Previous</button>
+      <span class="muted small" id="pageInfo"></span>
+      <button class="btn" id="nextPage">Next →</button>
+    </div>
+  </div>
+</section>
+
+<!-- ================= HOST ================= -->
+<section class="tab" id="tab-host">
+  <div class="card">
+    <h2>Host a new trip</h2>
+    <div class="row">
+      <label>Host ID <input id="hHost" type="number" min="1" value="101" style="width:100px"></label>
+      <label style="flex:1;min-width:200px">Title <input id="hTitle" value="Test trip"></label>
+      <label>Max companions <input id="hMax" type="number" min="0" value="3" style="width:110px"></label>
+      <label>Status <select id="hStatus"><option>published</option><option>draft</option></select></label>
+    </div>
+    <h2 style="margin-top:18px">Stops</h2>
+    <table>
+      <thead><tr><th style="width:40px">#</th><th>Station</th><th>Arrival</th><th>Departure</th><th style="width:40px"></th></tr></thead>
+      <tbody id="stopRows"></tbody>
+    </table>
+    <div class="row" style="margin-top:12px;justify-content:space-between">
+      <button class="btn" id="addStop">+ Add stop</button>
+      <button class="btn primary" id="createTrip">Create trip</button>
+    </div>
+    <p class="small muted">The first stop has only a departure date and the last only an arrival date. Type a station name to pick from the list.</p>
+    <div id="hostMsg" class="msg"></div>
+  </div>
+</section>
+
+<!-- ================= TRIP ================= -->
+<section class="tab" id="tab-trip">
+  <div class="card">
+    <form id="tripForm" class="row">
+      <label>Trip ID <input id="tId" type="number" min="1" style="width:120px" required></label>
+      <button class="btn primary">Load trip</button>
+    </form>
+    <div id="tripMsg" class="msg"></div>
+  </div>
+  <div id="tripView" style="display:none">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h2 id="tTitle" style="margin:0"></h2>
+        <span id="tStatusBadge"></span>
+      </div>
+      <p class="muted" id="tMeta" style="margin:6px 0 12px"></p>
+      <table>
+        <thead><tr><th>Seq</th><th>Station</th><th>Type</th><th>Arrival</th><th>Departure</th></tr></thead>
+        <tbody id="tStops"></tbody>
+      </table>
+      <div class="row" style="margin-top:14px">
+        <label>Change status <select id="tNewStatus"><option>published</option><option>draft</option><option>cancelled</option><option>completed</option></select></label>
+        <button class="btn" id="tSetStatus">Update status</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Request to join</h2>
+      <div class="row">
+        <label>Traveller ID <input id="jTraveller" type="number" min="1" value="301" style="width:110px"></label>
+        <label>Join at <select id="jJoin"></select></label>
+        <label>Leave at <select id="jLeave"></select></label>
+        <label style="flex:1;min-width:180px">Message <input id="jMsg" placeholder="Hi! Can I join?"></label>
+        <button class="btn primary" id="jSend">Send request</button>
+      </div>
+      <div id="joinMsg" class="msg"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= REQUESTS ================= -->
+<section class="tab" id="tab-requests">
+  <div class="card">
+    <h2>Respond to a join request</h2>
+    <p class="small muted" style="margin-top:0">The API has no endpoint that lists requests, so this table shows requests sent from this browser. Enter any other request ID below.</p>
+    <div class="row">
+      <label>Request ID <input id="rId" type="number" min="1" style="width:120px"></label>
+      <button class="btn" data-resp="accepted">Accept</button>
+      <button class="btn" data-resp="declined">Decline</button>
+      <button class="btn" data-resp="withdrawn">Withdraw</button>
+    </div>
+    <div id="reqMsg" class="msg"></div>
+  </div>
+  <div class="card">
+    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px">
+      <h2 style="margin:0">Requests from this session</h2>
+      <button class="link" id="clearReqs">clear list</button>
+    </div>
+    <div id="reqTable"></div>
+  </div>
+</section>
+
+<!-- ================= LOG ================= -->
+<section class="tab" id="tab-log">
+  <div class="card">
+    <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px">
+      <h2 style="margin:0">Every API call from this page</h2>
+      <button class="link" id="clearLog">clear</button>
+    </div>
+    <div class="log" id="log"><div class="muted">No calls yet.</div></div>
+    <h2 style="margin-top:16px">Last response</h2>
+    <pre id="lastResp">–</pre>
+  </div>
+</section>
+</main>
+
+<datalist id="placeList"></datalist>
+<datalist id="stationList"></datalist>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+// ------------------------------------------------ API with logging
+const logEl = $("#log");
+async function api(method, path, body) {
+  const t0 = performance.now();
+  let status = 0, data;
+  try {
+    const res = await fetch(path, {
+      method, headers: body ? {"Content-Type": "application/json"} : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    status = res.status;
+    const text = await res.text();
+    try { data = JSON.parse(text); } catch { data = text; }
+  } catch (e) {
+    data = {error: "network error: " + e.message};
+  }
+  const ms = (performance.now() - t0).toFixed(1);
+  if (logEl.querySelector(".muted")) logEl.innerHTML = "";
+  const line = document.createElement("div");
+  line.innerHTML = `<span class="s${String(status)[0]}">${status || "ERR"}</span><span>${ms} ms</span><span>${esc(method)} ${esc(path)}</span>`;
+  logEl.prepend(line);
+  $("#lastResp").textContent = `${method} ${path}  →  ${status}\n\n` + (typeof data === "string" ? data : JSON.stringify(data, null, 2));
+  if (status < 200 || status >= 300) {
+    const err = new Error((data && data.error) || `HTTP ${status}`);
+    err.status = status; throw err;
+  }
+  return data;
+}
+function showMsg(el, text, ok) {
+  el.textContent = text; el.className = "msg show " + (ok ? "ok" : "bad");
+}
+function hideMsg(el) { el.className = "msg"; }
+
+// ------------------------------------------------ tabs
+function openTab(name) {
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  document.querySelectorAll("section.tab").forEach(s => s.classList.toggle("active", s.id === "tab-" + name));
+  store.set("tab", name);
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => openTab(b.dataset.tab));
+
+// ------------------------------------------------ header stats
+async function loadStats() {
+  try {
+    await api("GET", "/health");
+    $("#health").className = "dot up"; $("#healthText").textContent = "API up";
+  } catch {
+    $("#health").className = "dot down"; $("#healthText").textContent = "API down";
+    return;
+  }
+  try {
+    const s = await api("GET", "/stats");
+    const n = (x) => Number(x).toLocaleString();
+    $("#stOpen").textContent = n(s.open_trips);
+    $("#stTrip").textContent = n(s.max_trip_id);
+    $("#stStations").textContent = n(s.max_station_id);
+    $("#stJR").textContent = n(s.max_join_request_id);
+  } catch {}
+}
+$("#refreshStats").onclick = loadStats;
+
+// ------------------------------------------------ station suggestions
+let stationTimer;
+async function suggestStations(q) {
+  try {
+    const list = await api("GET", "/stations?q=" + encodeURIComponent(q));
+    const cities = [...new Set(list.map(s => s.city))];
+    $("#placeList").innerHTML = cities.map(c => `<option value="${esc(c)}">`).join("") +
+      list.map(s => `<option value="${s.id}">${esc(s.name)} (${esc(s.city)})</option>`).join("");
+    $("#stationList").innerHTML = list.map(s => `<option value="${esc(s.name)} · #${s.id}">${esc(s.city)}</option>`).join("");
+  } catch {}
+}
+function onStationTyping(e) {
+  const v = e.target.value.trim();
+  if (/#\d+$/.test(v) || /^[\d,\s]+$/.test(v)) return;
+  clearTimeout(stationTimer);
+  stationTimer = setTimeout(() => suggestStations(v), 200);
+}
+document.addEventListener("input", (e) => {
+  if (e.target.matches("#sOrigin, #sDest, .stStation")) onStationTyping(e);
+});
+
+// ------------------------------------------------ search
+let page = {offset: 0, total: 0, limit: 20};
+const routeStop = (label, p, hl) => p ? `<span class="stop${hl ? " hl" : ""}">${esc(p.name)}<small>${esc(p.date)}</small></span>` : "";
+function renderMatch(m) {
+  const parts = [routeStop("from", m.trip_origin)];
+  if (m.join_at && m.join_at.name + m.join_at.date !== m.trip_origin.name + m.trip_origin.date) parts.push(routeStop("join", m.join_at, true));
+  else if (m.join_at) parts[0] = routeStop("from", m.trip_origin, true);
+  const sameLeaveAsDest = m.leave_at && m.leave_at.name + m.leave_at.date === m.trip_destination.name + m.trip_destination.date;
+  if (m.leave_at && !sameLeaveAsDest) parts.push(routeStop("leave", m.leave_at, true));
+  parts.push(routeStop("to", m.trip_destination, sameLeaveAsDest));
+  const max = m.max_companions;
+  const pct = max ? Math.min(100, 100 * m.companions_joined / max) : 0;
+  const seats = max == null ? `${m.companions_joined} joined · no limit`
+    : `${m.companions_joined} / ${max} companions${m.companions_joined >= max ? " · full" : ""}`;
+  return `<div class="result">
+    <div>
+      <span class="badge ${esc(m.match_type)}">${esc(m.match_type)}</span>
+      <b style="margin-left:6px">${esc(m.title)}</b>
+      <span class="muted small"> · trip #${m.trip_id} · host ${m.host_id}</span>
+      <div class="route">${parts.filter(Boolean).join('<span class="arrow">→</span>')}</div>
+      <div class="small muted" style="margin-top:6px">${
+        m.join_at ? `Join at <b>${esc(m.join_at.name)}</b>` : "Join point not set"}${
+        m.leave_at ? ` · leave at <b>${esc(m.leave_at.name)}</b>` : ""}</div>
+    </div>
+    <div class="actions">
+      <div class="seats">${seats}${max ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ""}</div>
+      <button class="btn" data-open="${m.trip_id}">View / join</button>
+    </div>
+  </div>`;
+}
+async function runSearch(offset = 0) {
+  const msg = $("#searchMsg"); hideMsg(msg);
+  const params = new URLSearchParams();
+  const o = $("#sOrigin").value.trim(), d = $("#sDest").value.trim();
+  if (o) params.set("origin", o);
+  if (d) params.set("destination", d);
+  params.set("date", $("#sDate").value);
+  params.set("limit", $("#sLimit").value);
+  params.set("offset", offset);
+  store.set("search", {o, d, date: $("#sDate").value, limit: $("#sLimit").value});
+  try {
+    const r = await api("GET", "/search?" + params);
+    page = {offset: r.offset, total: r.total_matches, limit: r.limit};
+    const counts = r.results.reduce((a, m) => (a[m.match_type] = (a[m.match_type] || 0) + 1, a), {});
+    $("#searchSummary").innerHTML =
+      `<span>Mode <b>${esc(r.mode.replace("_", " + ").replace("_", " "))}</b></span>
+       <span>Matches <b>${Number(r.total_matches).toLocaleString()}</b></span>
+       <span>Server time <b>${r.took_ms} ms</b></span>` +
+      Object.entries(counts).map(([k, v]) => `<span><span class="badge ${esc(k)}">${esc(k)}</span> ${v} on this page</span>`).join("");
+    $("#results").innerHTML = r.results.length ? r.results.map(renderMatch).join("") : `<div class="empty">No trips match.</div>`;
+    const from = r.total_matches ? r.offset + 1 : 0, to = r.offset + r.results.length;
+    $("#pageInfo").textContent = `${from}–${to} of ${Number(r.total_matches).toLocaleString()}`;
+    $("#prevPage").disabled = r.offset === 0;
+    $("#nextPage").disabled = to >= r.total_matches;
+    $("#resultsCard").style.display = "";
+  } catch (e) {
+    showMsg(msg, e.message, false);
+    $("#resultsCard").style.display = "none";
+  }
+}
+$("#searchForm").onsubmit = (e) => { e.preventDefault(); runSearch(0); };
+$("#prevPage").onclick = () => runSearch(Math.max(0, page.offset - page.limit));
+$("#nextPage").onclick = () => runSearch(page.offset + page.limit);
+$("#swap").onclick = () => { const a = $("#sOrigin").value; $("#sOrigin").value = $("#sDest").value; $("#sDest").value = a; };
+$("#results").onclick = (e) => {
+  const b = e.target.closest("[data-open]");
+  if (b) { $("#tId").value = b.dataset.open; openTab("trip"); loadTrip(); }
+};
+
+// ------------------------------------------------ host a trip
+function stopRow(i, st = {}) {
+  return `<tr>
+    <td class="muted">${i + 1}</td>
+    <td><input class="stStation" list="stationList" placeholder="Station name or ID" value="${esc(st.station || "")}"></td>
+    <td><input type="date" class="stArr" value="${esc(st.arr || "")}"></td>
+    <td><input type="date" class="stDep" value="${esc(st.dep || "")}"></td>
+    <td><button class="btn danger rmStop" title="Remove stop">✕</button></td>
+  </tr>`;
+}
+function readStops() {
+  return [...document.querySelectorAll("#stopRows tr")].map(tr => ({
+    station: tr.querySelector(".stStation").value,
+    arr: tr.querySelector(".stArr").value,
+    dep: tr.querySelector(".stDep").value,
+  }));
+}
+function renderStops(stops) {
+  $("#stopRows").innerHTML = stops.map((s, i) => stopRow(i, s)).join("");
+  const rows = document.querySelectorAll("#stopRows tr");
+  rows.forEach((tr, i) => {
+    tr.querySelector(".stArr").disabled = i === 0;
+    tr.querySelector(".stDep").disabled = i === rows.length - 1;
+    tr.querySelector(".rmStop").disabled = rows.length <= 2;
+  });
+}
+$("#addStop").onclick = () => { const s = readStops(); s.push({}); renderStops(s); };
+$("#stopRows").onclick = (e) => {
+  const b = e.target.closest(".rmStop");
+  if (!b) return;
+  const i = [...document.querySelectorAll("#stopRows tr")].indexOf(b.closest("tr"));
+  const s = readStops(); s.splice(i, 1); renderStops(s);
+};
+function stationId(v) {
+  const m = String(v).match(/#(\d+)\s*$/) || String(v).trim().match(/^(\d+)$/);
+  return m ? Number(m[1]) : null;
+}
+$("#createTrip").onclick = async () => {
+  const msg = $("#hostMsg"); hideMsg(msg);
+  const raw = readStops();
+  const stops = [];
+  for (let i = 0; i < raw.length; i++) {
+    const id = stationId(raw[i].station);
+    if (!id) return showMsg(msg, `Stop ${i + 1}: pick a station from the list or type its numeric ID.`, false);
+    const s = {station_id: id};
+    if (i > 0 && raw[i].arr) s.arrival_date = raw[i].arr;
+    if (i < raw.length - 1 && raw[i].dep) s.departure_date = raw[i].dep;
+    stops.push(s);
+  }
+  const body = {
+    host_id: Number($("#hHost").value), title: $("#hTitle").value,
+    status: $("#hStatus").value, stops,
+  };
+  if ($("#hMax").value !== "") body.max_companions = Number($("#hMax").value);
+  try {
+    const t = await api("POST", "/trips", body);
+    showMsg(msg, `Created trip #${t.id}. Opening it…`, true);
+    $("#tId").value = t.id; renderTrip(t); loadStats();
+    setTimeout(() => openTab("trip"), 600);
+  } catch (e) { showMsg(msg, e.message, false); }
+};
+
+// ------------------------------------------------ trip view + join
+let currentTrip = null;
+async function loadTrip() {
+  const msg = $("#tripMsg"); hideMsg(msg);
+  const id = $("#tId").value;
+  if (!id) return;
+  try { renderTrip(await api("GET", "/trips/" + id)); }
+  catch (e) { $("#tripView").style.display = "none"; showMsg(msg, e.message, false); }
+}
+function renderTrip(t) {
+  currentTrip = t;
+  $("#tTitle").textContent = `#${t.id} · ${t.title}`;
+  $("#tStatusBadge").innerHTML = `<span class="badge ${esc(t.status)}">${esc(t.status)}</span>`;
+  $("#tMeta").textContent = `Host ${t.host_id} · ${t.companions_joined} companion(s) joined` +
+    (t.max_companions == null ? " · no limit" : ` of ${t.max_companions}`);
+  $("#tStops").innerHTML = t.stops.map(s => `<tr><td>${s.seq}</td><td>${esc(s.station)} <span class="muted small">#${s.station_id}</span></td>
+    <td>${esc(s.type)}</td><td>${esc(s.arrival_date || "–")}</td><td>${esc(s.departure_date || "–")}</td></tr>`).join("");
+  $("#tNewStatus").value = t.status;
+  const opt = (s) => `<option value="${s.seq}">${s.seq}. ${esc(s.station)}</option>`;
+  $("#jJoin").innerHTML = t.stops.slice(0, -1).map(opt).join("");
+  $("#jLeave").innerHTML = t.stops.slice(1).map(opt).join("");
+  $("#jLeave").value = t.stops[t.stops.length - 1].seq;
+  hideMsg($("#joinMsg"));
+  $("#tripView").style.display = "";
+}
+$("#tripForm").onsubmit = (e) => { e.preventDefault(); loadTrip(); };
+$("#tSetStatus").onclick = async () => {
+  try {
+    renderTrip(await api("PATCH", "/trips/" + currentTrip.id, {status: $("#tNewStatus").value}));
+    showMsg($("#joinMsg"), "Status updated.", true); loadStats();
+  } catch (e) { showMsg($("#joinMsg"), e.message, false); }
+};
+$("#jSend").onclick = async () => {
+  const msg = $("#joinMsg");
+  const body = {
+    traveller_id: Number($("#jTraveller").value),
+    join_seq: Number($("#jJoin").value), leave_seq: Number($("#jLeave").value),
+  };
+  if ($("#jMsg").value) body.message = $("#jMsg").value;
+  try {
+    const r = await api("POST", `/trips/${currentTrip.id}/join-requests`, body);
+    const reqs = store.get("requests", []);
+    const name = (seq) => (currentTrip.stops.find(s => s.seq === seq) || {}).station;
+    reqs.unshift({id: r.id, trip_id: r.trip_id, traveller_id: body.traveller_id,
+      leg: `${name(body.join_seq)} → ${name(body.leave_seq)}`, status: r.status});
+    store.set("requests", reqs); renderRequests();
+    showMsg(msg, `Request #${r.id} sent (pending). Accept it in the Join requests tab.`, true);
+    loadStats();
+  } catch (e) { showMsg(msg, e.message, false); }
+};
+
+// ------------------------------------------------ join requests
+function renderRequests() {
+  const reqs = store.get("requests", []);
+  $("#reqTable").innerHTML = !reqs.length ? `<div class="empty">No requests sent from this browser yet.</div>` :
+    `<table><thead><tr><th>ID</th><th>Trip</th><th>Traveller</th><th>Leg</th><th>Status</th><th></th></tr></thead><tbody>` +
+    reqs.map(r => `<tr>
+      <td>#${r.id}</td><td><button class="link" data-trip="${r.trip_id}">#${r.trip_id}</button></td>
+      <td>${r.traveller_id}</td><td>${esc(r.leg)}</td>
+      <td><span class="badge ${esc(r.status)}">${esc(r.status)}</span></td>
+      <td style="white-space:nowrap">
+        <button class="btn" data-rid="${r.id}" data-st="accepted">Accept</button>
+        <button class="btn" data-rid="${r.id}" data-st="declined">Decline</button>
+        <button class="btn" data-rid="${r.id}" data-st="withdrawn">Withdraw</button>
+      </td></tr>`).join("") + `</tbody></table>`;
+}
+async function respondTo(id, status) {
+  const msg = $("#reqMsg"); hideMsg(msg);
+  try {
+    await api("PATCH", "/join-requests/" + id, {status});
+    const reqs = store.get("requests", []);
+    const r = reqs.find(x => String(x.id) === String(id));
+    if (r) { r.status = status; store.set("requests", reqs); }
+    renderRequests();
+    showMsg(msg, `Request #${id} is now ${status}.`, true);
+  } catch (e) { showMsg(msg, `Request #${id}: ${e.message}`, false); }
+}
+document.querySelectorAll("[data-resp]").forEach(b => b.onclick = () => {
+  const id = $("#rId").value;
+  if (!id) return showMsg($("#reqMsg"), "Enter a request ID.", false);
+  respondTo(id, b.dataset.resp);
+});
+$("#reqTable").onclick = (e) => {
+  const b = e.target.closest("[data-rid]");
+  if (b) return respondTo(b.dataset.rid, b.dataset.st);
+  const t = e.target.closest("[data-trip]");
+  if (t) { $("#tId").value = t.dataset.trip; openTab("trip"); loadTrip(); }
+};
+$("#clearReqs").onclick = () => { store.set("requests", []); renderRequests(); };
+$("#clearLog").onclick = () => { logEl.innerHTML = `<div class="muted">No calls yet.</div>`; $("#lastResp").textContent = "–"; };
+
+// ------------------------------------------------ start
+(function init() {
+  const s = store.get("search", {o: "Delhi", d: "Mumbai", date: "2026-12-20", limit: "20"});
+  $("#sOrigin").value = s.o; $("#sDest").value = s.d; $("#sDate").value = s.date || "2026-12-20"; $("#sLimit").value = s.limit || "20";
+  renderStops([
+    {station: "", dep: "2026-12-25"},
+    {station: "", arr: "2026-12-25", dep: "2026-12-26"},
+    {station: "", arr: "2026-12-28"},
+  ]);
+  renderRequests();
+  openTab(store.get("tab", "search"));
+  loadStats();
+  suggestStations("");
+})();
+</script>
+</body>
+</html>
